@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from . import ml_bridge
+from . import ml_bridge, rag
 from .events import Capture
 from .llm import LLMBackend
 from .tools import run_tool, tool_specs
@@ -39,6 +39,10 @@ Rules:
 - Start with get_process_timeline, then get_findings. Use
   lookup_attack_technique for any finding you cite, and report whether the
   ATT&CK mapping is exact or approximate.
+- If search_attack_techniques is available and lookup_attack_technique gave an
+  approximate or no mapping, search with a short description of the observed
+  behaviour. Cite a retrieved technique only if its description matches the
+  evidence, and label it "retrieved" rather than "exact".
 - If score_injection_model is available, treat it as a second opinion. If it
   disagrees with the rule-based evidence, say so and explain which evidence is
   stronger; do not silently drop either side.
@@ -111,7 +115,8 @@ class CopilotResult:
 
 
 def _run_loop(backend: LLMBackend, cap: Capture, user_text: str) -> CopilotResult:
-    tools = tool_specs(include_ml=ml_bridge.status()["available"])
+    tools = tool_specs(include_ml=ml_bridge.status()["available"],
+                       include_rag=rag.status()["available"])
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_text}]
     trace: list[ToolInvocation] = []
 

@@ -1,0 +1,25 @@
+{
+  "description": "Retrieval eval for search_attack_techniques. Each query is an analyst-style description of observed behaviour, written by hand (not copied from ATT&CK text). 'expected' lists the technique ids counted as correct. ATT&CK v20.1.",
+  "cases": [
+    {"id": "hollowing", "query": "process started suspended, its main image unmapped from memory and replaced with another executable before the thread resumes", "expected": ["T1055.012"]},
+    {"id": "pe_injection", "query": "a whole PE file copied into another process's memory and executed there without being written to disk", "expected": ["T1055.002"]},
+    {"id": "dll_injection", "query": "LoadLibrary path written into a remote process and a remote thread created to load the attacker DLL", "expected": ["T1055.001"]},
+    {"id": "thread_hijack", "query": "existing thread suspended, its context and instruction pointer changed to point at injected code, then resumed", "expected": ["T1055.003"]},
+    {"id": "apc", "query": "shellcode queued to a thread of another process with QueueUserAPC so it runs when the thread becomes alertable", "expected": ["T1055.004"]},
+    {"id": "doppelganging", "query": "transactional NTFS used to overwrite a legitimate file, map it as a section and roll back the transaction to run hidden code", "expected": ["T1055.013"]},
+    {"id": "reflective", "query": "payload loaded and executed inside the process's own memory without the Windows loader and never touches disk", "expected": ["T1620"]},
+    {"id": "lsass", "query": "a tool opened lsass.exe and read its memory to extract credentials and password hashes", "expected": ["T1003.001"]},
+    {"id": "powershell", "query": "encoded PowerShell command line downloading and running a script", "expected": ["T1059.001"]},
+    {"id": "schtask", "query": "schtasks.exe used to create a task that runs the malware at logon for persistence", "expected": ["T1053.005"]},
+    {"id": "run_key", "query": "value added under HKCU Software Microsoft Windows CurrentVersion Run so the program starts every time the user logs on", "expected": ["T1547.001"]},
+    {"id": "dll_hijack", "query": "malicious DLL placed next to a legitimate signed application so it gets loaded instead of the real library", "expected": ["T1574.001"]},
+    {"id": "process_discovery", "query": "malware enumerated running processes with tasklist to find security products", "expected": ["T1057"]},
+    {"id": "disable_av", "query": "attacker turned off the antivirus and stopped the security service before running the payload", "expected": ["T1685", "T1685.007"]},
+    {"id": "clear_logs", "query": "wevtutil used to wipe the Security and System event logs to hide activity", "expected": ["T1685.005"]},
+    {"id": "token_theft", "query": "access token duplicated from a SYSTEM process and used to impersonate it", "expected": ["T1134.001"]},
+    {"id": "ransomware", "query": "files across the disk encrypted and renamed with a new extension, ransom note dropped", "expected": ["T1486"]},
+    {"id": "shadow_copies", "query": "vssadmin delete shadows run to remove backups so the victim cannot restore", "expected": ["T1490"]},
+    {"id": "rundll32", "query": "rundll32.exe used to execute an exported function from a suspicious DLL", "expected": ["T1218.011"]},
+    {"id": "packing", "query": "executable compressed with UPX to hide its code from signature scanners", "expected": ["T1027.002"]}
+  ]
+}

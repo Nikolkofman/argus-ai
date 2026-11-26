@@ -135,10 +135,15 @@ class MockBackend:
         if "score_injection_model" in offered and "score_injection_model" not in done:
             return self._call("score_injection_model", pid=pid)
 
+        a = _assess(timeline, done["get_findings"]["output"] or {})
         if "lookup_attack_technique" not in done:
-            a = _assess(timeline, done["get_findings"]["output"] or {})
             if a["cls"] != "benign":
                 return self._call("lookup_attack_technique", **_technique_query(a))
+
+        tech = (done.get("lookup_attack_technique") or {}).get("output") or {}
+        if ("search_attack_techniques" in offered and "search_attack_techniques" not in done
+                and a["cls"] != "benign" and tech.get("confidence") != "exact"):
+            return self._call("search_attack_techniques", query=_behaviour_query(a), k=3)
 
         return LLMResponse(text=_compose_report(pid, done, question=_question(prompt)))
 
@@ -221,6 +226,22 @@ def _technique_query(a: dict[str, Any]) -> dict[str, str]:
     if a["unexplained"]:
         return {"finding_type": a["unexplained"][0]["type"]}
     return {"technique_id": "T1055"}
+
+
+def _behaviour_query(a: dict[str, Any]) -> str:
+    """A plain-language description of the evidence, used as a retrieval query."""
+    parts = []
+    chain = a["chain"]
+    if chain.get("cross_process_write"):
+        parts.append("memory written into another live process")
+    if chain.get("alloc") and chain.get("exec_protect"):
+        parts.append("memory allocated and made executable")
+    if chain.get("thread"):
+        parts.append("a thread started to run the injected code")
+    for f in a["strong"] + a["unexplained"]:
+        detail = f.get("pe_anomaly") or f.get("reason") or f.get("yara_rule") or ""
+        parts.append(f"{f['type'].replace('FINDING_', '').replace('_', ' ').lower()} {detail}".strip())
+    return "; ".join(dict.fromkeys(parts)) or "code injected into a process"
 
 
 def _not_found_report(pid: int, timeline: dict[str, Any]) -> str:
@@ -334,6 +355,10 @@ def _compose_report(pid: int, done: dict[str, dict[str, Any]],
                      f"({tech.get('confidence', 'exact')} mapping){note}")
     else:
         lines.append("**Technique.** none identified")
+    retrieved = ((done.get("search_attack_techniques") or {}).get("output") or {}).get("results")
+    if retrieved and cls != "benign":
+        lines.append("**Related techniques (retrieved, not verified).** "
+                     + "; ".join(f"{r['technique_id']} {r['name']}" for r in retrieved))
     lines.append(f"**Severity.** {sev}")
 
     actors = sorted({e.get("actor_pid") for e in tl.get("events", [])

@@ -8,16 +8,37 @@ jobs:
     defaults:
       run:
         working-directory: argus-copilot
+    services:
+      pgvector:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: argus
+          POSTGRES_PASSWORD: argus
+          POSTGRES_DB: argus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U argus"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ARGUS_TEST_PG_URL: postgresql+psycopg://argus:argus@localhost:5432/argus
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e ".[claude,api]"
-      - name: Unit tests (offline; Claude wiring tested against a local fake API)
+      - run: pip install -e ".[claude,api,rag]"
+      - name: Unit tests (offline; Claude wiring tested against a local fake API; RAG against pgvector)
         run: python -m unittest discover -s tests -v
       - name: Evals (mock backend, fails on any misclassification)
         run: python evals/run_evals.py
+      - name: Evals with RAG tool enabled (mock backend, in-memory index)
+        run: python evals/run_evals.py
+        env:
+          ARGUS_RAG: memory
+          ARGUS_EMBEDDINGS: hashing
+      - name: Retrieval eval (pgvector, offline hashing baseline)
+        run: python evals/run_retrieval_evals.py --embeddings hashing --db "$ARGUS_TEST_PG_URL" --min-hit-at-k 0.7
 
   ml:
     runs-on: ubuntu-latest

@@ -86,6 +86,7 @@ question ─▶ model ─▶ tool_use? ── yes ─▶ run tool ─▶ tool_re
 | `get_process_timeline(pid)` | Ordered hook events, plus a summary of which steps of *allocate → write → make-executable → thread* are present and whether any crossed process boundaries |
 | `get_findings(pid)` | Memory-scanner / YARA / PE-Sieve findings (deduplicated) with context: RWX or not, whether the region came from a hooked allocation, whether other processes have the same region flagged. Also returns the Diamond FSM's verdict trail |
 | `lookup_attack_technique(finding_type \| technique_id)` | ATT&CK technique, with **exact / approximate** confidence |
+| `search_attack_techniques(query, k)` | Semantic search (RAG) over all ~700 ATT&CK Enterprise techniques, from pgvector. Offered only when an index is configured; see [ATT&CK retrieval](#attck-retrieval-rag) |
 | `score_injection_model(pid)` | GRU `P(injection)` from [`argus-ml/`](../argus-ml). Offered only when a trained model is available |
 
 Tools return **facts**, never conclusions. The conclusion is the model's job,
@@ -222,6 +223,53 @@ timing-free `model.pt` it agrees with the rules on the sample capture
 (P(injection) = 0.98). Its known blind spot remains: in-process
 self-injection is only caught when that technique is in the training set.
 
+## ATT&CK retrieval (RAG)
+
+`lookup_attack_technique` is a curated map that covers the EDR's own finding
+types (about a dozen, all under T1055). For behaviour outside that map, the agent
+can search the **full ATT&CK Enterprise catalogue** by meaning:
+
+```
+behaviour description ─▶ embedding ─▶ pgvector cosine search ─▶ top-k techniques ─▶ agent
+```
+
+- **Data:** `data/attack_enterprise_techniques.json`, built from MITRE's official
+  STIX bundle (ATT&CK v20.1, 706 active techniques; revoked and deprecated ones
+  dropped, citation markers stripped). `python -m argus_copilot.rag fetch` rebuilds it.
+- **Embeddings:** `BAAI/bge-small-en-v1.5` running locally through `fastembed`
+  (no API key). A dependency-free hashing embedding is the offline baseline that
+  CI uses.
+- **Store:** Postgres + pgvector through LangChain's `PGVector`. Each embedding
+  model gets its own collection, so vectors from different models never mix. An
+  in-memory store (`ARGUS_RAG=memory`) is available for quick runs and tests.
+- **Grounding:** the tool result says the matches are *retrieved, not verified*.
+  The system prompt allows citing one only when its description fits the
+  evidence, and the report labels it as retrieved.
+
+```bash
+pip install -e ".[rag]"
+docker compose -f docker-compose.rag.yml up -d
+export ARGUS_RAG_DB_URL=postgresql+psycopg://argus:argus@localhost:5433/argus
+python -m argus_copilot.rag index --rebuild          # embed 706 techniques
+python -m argus_copilot.rag search "lsass memory read to extract credentials"
+python -m argus_copilot analyze data/remote_thread.ndjson -v   # tool is now offered
+```
+
+### Retrieval eval
+
+`evals/retrieval_cases.json` holds 20 hand-written, analyst-style queries (not
+copied from ATT&CK text), each with the technique ids that count as correct.
+`evals/run_retrieval_evals.py` reports hit@1, hit@5 and MRR:
+
+| Embeddings | Store | hit@1 | hit@5 | MRR |
+|---|---|---|---|---|
+| hashing baseline (offline) | in-memory and pgvector (identical) | 0.50 | 0.75 | 0.59 |
+| bge-small-en-v1.5 | pgvector | run `python evals/run_retrieval_evals.py --db $ARGUS_RAG_DB_URL` | | |
+
+CI indexes into a pgvector service container and fails if hashing hit@5 drops
+below 0.70. It also re-runs the agent evals with the search tool enabled, to check
+that the extra tool does not change any classification.
+
 ## Design decisions
 
 - **Mock and Claude share one interface.** CI and evals run offline at no cost.
@@ -241,6 +289,8 @@ self-injection is only caught when that technique is in the training set.
 - The mock fills a fixed template. Real reasoning needs the Claude backend.
 - The eval set is small and hand-written. It is a regression gate, not a
   benchmark.
+- Retrieval finds techniques by text similarity. It can return a close but wrong
+  technique, which is why its results are labelled as unverified.
 - The Copilot inherits ArgusEDR's blind spots. User-mode hooks do not see
   direct syscalls, for example.
 
@@ -248,7 +298,9 @@ self-injection is only caught when that technique is in the training set.
 
 ```
 argus_copilot/   events · tools · mitre · llm · agent · ml_bridge · cli · api
+argus_copilot/rag/   attack_data · embeddings · store (pgvector / in-memory) · CLI
 evals/           cases/ (8 scenarios) · cases.json · run_evals.py
+                 retrieval_cases.json · run_retrieval_evals.py
 tests/           unit tests (offline)
 dashboard_integration/   explain_route.py · explain_button.html · README.md
 data/            sample captures (agent-log and argus-ml trace formats)

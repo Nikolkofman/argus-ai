@@ -162,6 +162,22 @@ def lookup_attack_technique(cap: Capture, finding_type: str = "",
     return {"matched": False, "error": "Provide finding_type or technique_id."}
 
 
+def search_attack_techniques(cap: Capture, query: str, k: int = 5) -> dict[str, Any]:
+    """Semantic search (RAG) over the full MITRE ATT&CK Enterprise catalogue."""
+    from . import rag
+    query = str(query or "").strip()
+    if not query:
+        return {"error": "Provide a query describing the observed behaviour."}
+    k = max(1, min(int(k), 10))
+    try:
+        hits = rag.search_techniques(query, k=k)
+    except Exception as e:  # store unreachable, model missing, ...
+        return {"available": False, "error": f"Technique search unavailable: {e}"}
+    return {"query": query, "results": hits,
+            "note": "Retrieved by text similarity, not a verified mapping. Cite a result "
+                    "only if its description matches the evidence."}
+
+
 def score_injection_model(cap: Capture, pid: int) -> dict[str, Any]:
     """Run the learned GRU detector (argus-ml) on one process — a second opinion."""
     from . import ml_bridge
@@ -238,16 +254,41 @@ ML_TOOL_SPEC: dict[str, Any] = {
     "input_schema": _PID_SCHEMA,
 }
 
+# Offered only when a technique index is configured (see rag.status()).
+RAG_TOOL_SPEC: dict[str, Any] = {
+    "name": "search_attack_techniques",
+    "description": (
+        "Semantic search over the full MITRE ATT&CK Enterprise catalogue. Pass a "
+        "short description of the observed behaviour (for example 'thread of a "
+        "remote process redirected to foreign code') and get the k most similar "
+        "techniques with their ids, tactics and description excerpts. Use it when "
+        "lookup_attack_technique returns an approximate or no mapping. Results are "
+        "similarity matches, not verified mappings: cite one only if its "
+        "description fits the evidence."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "Behaviour to look up."},
+            "k": {"type": "integer", "description": "Number of results (1-10).",
+                  "default": 5},
+        },
+        "required": ["query"],
+    },
+}
+
 _DISPATCH = {
     "get_process_timeline": get_process_timeline,
     "get_findings": get_findings,
     "lookup_attack_technique": lookup_attack_technique,
+    "search_attack_techniques": search_attack_techniques,
     "score_injection_model": score_injection_model,
 }
 
 
-def tool_specs(include_ml: bool = False) -> list[dict[str, Any]]:
-    return TOOL_SPECS + ([ML_TOOL_SPEC] if include_ml else [])
+def tool_specs(include_ml: bool = False, include_rag: bool = False) -> list[dict[str, Any]]:
+    return (TOOL_SPECS + ([RAG_TOOL_SPEC] if include_rag else [])
+            + ([ML_TOOL_SPEC] if include_ml else []))
 
 
 def run_tool(name: str, tool_input: dict[str, Any], cap: Capture) -> dict[str, Any]:
