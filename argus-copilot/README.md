@@ -270,6 +270,41 @@ CI indexes into a pgvector service container and fails if hashing hit@5 drops
 below 0.70. It also re-runs the agent evals with the search tool enabled, to check
 that the extra tool does not change any classification.
 
+## MCP server
+
+The Copilot's investigation tools are also exposed over the
+[Model Context Protocol](https://modelcontextprotocol.io), so Claude Desktop,
+Claude Code or any other MCP client can investigate ArgusEDR captures directly.
+
+| MCP tool | What it returns |
+|---|---|
+| `list_captures` | Capture files available to investigate |
+| `list_flagged_processes(capture)` | Flagged processes, worst severity first |
+| `get_process_timeline(capture, pid)` | API events with the injection chain marked |
+| `get_findings(capture, pid)` | Memory-scanner, YARA and PE-Sieve findings |
+| `lookup_attack_technique(finding_type \| technique_id)` | Curated MITRE ATT&CK mapping |
+| `search_attack_techniques(query, k)` | RAG search over all of ATT&CK (when configured) |
+
+It also provides an `investigate_process` prompt, the Copilot's investigation
+playbook.
+
+```bash
+pip install -e ".[mcp]"
+claude mcp add argus-copilot -- python -m argus_copilot.mcp_server   # Claude Code
+```
+
+For Claude Desktop, add to `claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "argus-copilot": {
+    "command": "python", "args": ["-m", "argus_copilot.mcp_server"],
+    "env": { "ARGUS_CAPTURE_DIR": "/path/to/captures" } } } }
+```
+
+**Security:** the server is read-only. It opens capture files only inside
+`ARGUS_CAPTURE_DIR` (default `data/`), and refuses absolute paths and `../`
+traversal. Tests cover both the tools and the path checks, against MCP SDK 1.x and 2.x.
+
 ## Design decisions
 
 - **Mock and Claude share one interface.** CI and evals run offline at no cost.
@@ -299,6 +334,7 @@ that the extra tool does not change any classification.
 ```
 argus_copilot/   events · tools · mitre · llm · agent · ml_bridge · cli · api
 argus_copilot/rag/   attack_data · embeddings · store (pgvector / in-memory) · CLI
+argus_copilot/mcp_server.py   MCP server exposing the investigation tools
 evals/           cases/ (8 scenarios) · cases.json · run_evals.py
                  retrieval_cases.json · run_retrieval_evals.py
 tests/           unit tests (offline)

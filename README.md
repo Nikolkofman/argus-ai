@@ -34,7 +34,7 @@ findings list, so it did not rely on it.
 |---|---|---|
 | [`edr/`](edr) | The original ArgusEDR: agent, hook DLL, PE-Sieve/YARA scanning, the Diamond FSM correlator, and the dashboard. Imported with its full git history. | [README](edr/README.md) |
 | [`argus-ml/`](argus-ml) | A GRU that flags process injection from sequences of hooked API calls. It trains on traces collected from the EDR's own attack tests. | [README](argus-ml/README.md) · [GUIDE](argus-ml/GUIDE.md) · [RESULTS](argus-ml/RESULTS.md) |
-| [`argus-copilot/`](argus-copilot) | An LLM incident analyst. It investigates a flagged process with tools, maps it to MITRE ATT&CK (a curated map plus RAG search over the full catalogue in pgvector), and writes a report. It also ships a CLI, a FastAPI service, a dashboard "Explain" button, evals and tests. | [README](argus-copilot/README.md) |
+| [`argus-copilot/`](argus-copilot) | An LLM incident analyst. It investigates a flagged process with tools, maps it to MITRE ATT&CK (a curated map plus RAG search over the full catalogue in pgvector), and writes a report. Its tools are also available to Claude Desktop and Claude Code through an MCP server. It also ships a CLI, a FastAPI service, a dashboard "Explain" button, evals and tests. | [README](argus-copilot/README.md) |
 
 ## Quick start
 
